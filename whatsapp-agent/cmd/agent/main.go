@@ -16,6 +16,7 @@ import (
 
 	"github.com/ai-assistant/whatsapp-agent/internal/llm"
 	"github.com/ai-assistant/whatsapp-agent/internal/router"
+	"github.com/ai-assistant/whatsapp-agent/internal/secrets"
 	"github.com/ai-assistant/whatsapp-agent/internal/store"
 	"github.com/ai-assistant/whatsapp-agent/internal/tools"
 	"github.com/ai-assistant/whatsapp-agent/internal/types"
@@ -62,6 +63,19 @@ func getEnvInt(key string, fallback int) int {
 	return n
 }
 
+func loadEnvFile(log *slogAdapter) error {
+	if _, err := os.Stat(".env.age"); err == nil {
+		if _, err := os.Stat("key.age"); err == nil {
+			log.Info("encrypted .env.age + key.age found, decrypting with age")
+			return secrets.LoadEncryptedEnv(".env.age", "key.age")
+		}
+	}
+	if err := godotenv.Load(); err != nil {
+		return err
+	}
+	return nil
+}
+
 func connectDB(dsn string) (*sql.DB, error) {
 	db, err := sql.Open("postgres", dsn)
 	if err != nil {
@@ -85,8 +99,8 @@ func main() {
 	slog.SetDefault(slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelInfo})))
 	log := &slogAdapter{slog.Default()}
 
-	if err := godotenv.Load(); err != nil {
-		log.Warn("no .env file found, using environment variables")
+	if err := loadEnvFile(log); err != nil {
+		log.Warn("no .env or .env.age found, using environment variables")
 	}
 
 	cfg := loadConfig()
